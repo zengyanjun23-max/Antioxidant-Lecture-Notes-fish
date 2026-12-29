@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>魚肉熟成實驗室</title>
+<style>
+:root{color-scheme:light;--ink:#142d3b;--muted:#496471;--sea:#006c64;--pale:#e5f3f0;--line:#cfdfdf;--night:#102b39}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#eef5f3;color:var(--ink);font:16px/1.65 system-ui,"Microsoft JhengHei",sans-serif}
+main{width:min(1160px,calc(100% - 36px));margin:32px auto 42px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2.15rem,5vw,3.5rem);line-height:1.12;letter-spacing:-.04em}
+header{margin-bottom:24px}
+header p{color:var(--muted);margin-top:10px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+nav button,.step,select,.control{background:white;border:1px solid var(--line);border-radius:10px;padding:8px 13px}
+nav button{font-weight:700;min-height:47px}
+nav button[aria-selected=true]{background:var(--sea);border-color:var(--sea);color:white}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #d37c12;outline-offset:3px}
+.layout{display:grid;grid-template-columns:minmax(0,1.68fr) minmax(0,1fr);gap:14px}
+.stage,.notes,.evidence{border:1px solid var(--line);border-radius:17px;background:white;overflow:hidden;min-width:0}
+canvas{width:100%;height:auto;display:block;aspect-ratio:648/382;background:var(--night)}
+.transport{padding:13px 16px 16px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.primary{background:var(--sea);border-color:var(--sea);color:white;min-width:88px;font-weight:700}
+.progress{display:flex;align-items:center;gap:12px;margin-top:10px}
+input[type=range]{width:100%;min-width:0;accent-color:var(--sea);height:24px;margin:0}
+output{color:var(--muted);font-size:.84rem;min-width:4ch;text-align:right;font-variant-numeric:tabular-nums}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.step{font-size:.88rem;padding:5px}
+.step[aria-current=step]{background:var(--pale);border-color:#7cafaa;color:#00574f;font-weight:700}
+.notes{padding:20px;display:flex;flex-direction:column}
+.notes .jump{align-self:flex-start;margin-top:12px;color:var(--sea);font-weight:700}.notes h2{font-size:1.47rem;line-height:1.3;margin:5px 0 12px}
+#stepStatus{color:var(--sea);font-size:.88rem;font-weight:700}
+#detail{min-height:5.5em}
+.equation{background:#eaf3f6;border-radius:9px;padding:10px 12px;margin:14px 0;overflow-wrap:anywhere;font-family:system-ui,sans-serif;font-weight:700}
+.takeaway{border-left:3px solid #5bb8a8;padding-left:11px;color:var(--muted);margin-top:auto}
+.evidence{padding:18px 20px;margin-top:14px}
+.evidence h2{font-size:1.12rem;margin-bottom:6px}
+.source{margin-top:6px;font-size:.88rem}
+a{color:#00645e;text-underline-offset:3px}
+@media(max-width:760px){main{margin-top:22px;width:calc(100% - 24px)}.layout{grid-template-columns:minmax(0,1fr)}nav{grid-template-columns:repeat(2,1fr)}.notes{padding:16px}#detail{min-height:0}.takeaway{margin-top:3px}}
+@media(max-width:370px){nav button{font-size:.86rem;padding:5px}.transport{padding:10px}.step{font-size:.78rem}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>魚肉熟成實驗室</h1><p>魚肉為什麼先變硬，後來逐漸變軟，味道也跟著改變？播放熟成時間軸觀察。</p></header>
+<nav role="tablist" aria-label="熟成現象">
+<button id="tab-aging" type="button" role="tab" aria-controls="panel" aria-selected="true" data-scene="aging">熟成時間軸</button>
+<button id="tab-water" type="button" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-scene="water">乾式與濕式</button>
+<button id="tab-protein" type="button" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-scene="protein">放大看斷鍵</button>
+<button id="tab-oil" type="button" role="tab" aria-controls="panel" aria-selected="false" tabindex="-1" data-scene="oil">同步看氧化</button>
+</nav>
+<div id="panel" role="tabpanel" aria-labelledby="tab-aging">
+<div class="layout">
+<section class="stage" aria-label="動畫與播放控制">
+<canvas id="screen" width="1296" height="764" role="img" aria-label="魚肉熟成原理動畫">動畫各步驟也以文字列在旁邊。</canvas>
+<div class="transport">
+<div class="controls">
+<button id="play" class="control primary" type="button">播放</button>
+<button id="reset" class="control" type="button">重設</button>
+<label for="speed">速度</label>
+<select id="speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+</div>
+<div class="progress"><input id="timeline" type="range" min="0" max="1000" value="0" aria-label="動畫進度"><output id="percent" for="timeline">0%</output></div>
+<div class="steps" aria-label="跳到步驟"><button class="step" type="button"></button><button class="step" type="button"></button><button class="step" type="button"></button></div>
+</div>
+</section>
+<section class="notes" aria-label="反應說明">
+<div id="stepStatus" aria-live="polite"></div><h2 id="stepTitle"></h2><p id="detail"></p><p id="equation" class="equation"></p><p id="takeaway" class="takeaway"></p><button id="zoom" class="control jump" type="button" hidden>放大看軟化時的斷鍵</button>
+</section>
+</div>
+<section class="evidence">
+<h2>文獻觀察</h2><p id="evidence"></p><p id="source" class="source"></p>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+const scenes = {
+  aging: {
+    points: [0, .35, .69], labels: ["死後硬直", "逐漸軟化", "風味變化"],
+    steps: [
+      ["魚死後，肌肉為什麼變硬？", "魚死後，血液停止輸送氧氣，肌肉只能靠剩餘的能量來源短暫補充 ATP。ATP 原本能讓肌球蛋白鬆開肌動蛋白。當 ATP 被用掉、補不上，兩者就容易維持緊扣，所以魚肉變硬。", "ATP 減少 → 肌肉蛋白緊扣 → 死後硬直"],
+      ["魚肉為什麼又逐漸變軟？", "魚死後，肌肉裡原有的蛋白酶仍能作用。它們切斷部分支撐肌肉結構的蛋白質，就像剪開把纖維束固定在一起的繫帶。支撐變少，組織較容易被壓開，魚肉因此逐漸軟化。", "魚肉自身的蛋白酶 → 部分支撐蛋白分解 → 質地軟化"],
+      ["熟成時，哪些成分影響味道？", "酵素讓 ATP 經過幾步轉成具有鮮味的 IMP（肌苷酸）。當形成比消耗快，IMP 就會累積。後續它還會分解，含量可能回落。另一條路徑是蛋白質分解，釋出具呈味作用的成分，例如麩胺酸。", "ATP 分解途中形成 IMP　／　蛋白質分解產生胜肽等"]
+    ],
+    why: "硬直圖中的連線代表肌肉蛋白緊扣。軟化圖中的斷線代表支撐結構分解。兩幅圖是不同尺度的示意，熟成的各種變化可以重疊。",
+    evidence: "石斑魚研究在第 2 天觀察到 IMP 顯著增加，乾式組游離胺基酸在第 4 天達到最高。兩種呈味成分的變化時間可以不同。",
+    source: ["Yu 等（2026），石斑魚乾濕式熟成", "10.1155/anu/3310290"],
+    background: ["FAO，魚死後的變化", "https://www.fao.org/4/v7180e/v7180e06.htm"]
+  },
+  protein: {
+    points: [0, .43, .76], labels: ["定位鍵結", "加入水", "片段分離"],
+    steps: [
+      ["找到要切的胜肽鍵", "蛋白質像一串由胺基酸接起來的珠子。相鄰胺基酸之間的胜肽鍵，是圖中亮色的 C–N 鍵。魚肉本身的蛋白酶能催化特定位置的水解。", "⋯–C(=O)–NH–⋯"],
+      ["水參與反應，C–N 鍵斷開", "把水想成提供兩部分：左側的羰基碳接上 OH，右側的氮接上 H。虛線表示正在追蹤的舊鍵位置。", "原本的 –C(=O)–NH– ＋ H₂O"],
+      ["一條長鏈變成兩段", "斷開的位置形成兩個新的末端。繼續在其他位置切開，能形成更短的胜肽，也可能釋出游離胺基酸，其中麩胺酸和鮮味有關。", "⋯–C(=O)OH　＋　H₂N–⋯"]
+    ],
+    why: "畫面只放大一個鍵。真正的酵素催化包含更多中間步驟。",
+    evidence: "紅甘濕式熟成研究觀察到可溶性胜肽增加，電子舌的鮮味訊號也變強。", source: ["Wang 等（2026），紅甘濕式熟成", "10.3390/foods15183311"]
+  },
+  oil: {
+    points: [0, .31, .69], labels: ["自由基形成", "與氧反應", "連鎖傳播"],
+    steps: [
+      ["脂質失去一個氫原子", "某些脂質分子容易在氧化的起始反應中失去氫原子。圖中 RH 代表一個脂質分子，失去 H 後形成脂質自由基 R•。", "RH → R•（省略引發反應）"],
+      ["脂質自由基接上氧", "R• 和氧氣 O₂ 反應，形成脂質過氧自由基 ROO•。點號表示自由基仍有一個未成對電子。", "R• ＋ O₂ → ROO•"],
+      ["過氧自由基又讓下一個脂質反應", "ROO• 從另一個脂質 R′H 取得氫，形成脂質氫過氧化物 ROOH。同時出現新的 R′•，可以接著和氧氣反應。", "ROO• ＋ R′H → ROOH ＋ R′•"]
+    ],
+    why: "過氧化價主要反映初期的脂質氫過氧化物；TBARS 反映部分後期分解產物。",
+    evidence: "鬼頭刀研究的 TBARS 在取樣日中以第 27 天最高，數值從第 0 天的 0.15 升到 0.56，到了第 42 天是 0.53 mg MDA/kg。", source: ["Lopes 等（2026），鬼頭刀乾式熟成", "10.1111/1750-3841.71074"]
+  },
+  water: {
+    points: [0, .32, .73], labels: ["起始狀態", "水分移動", "比較量測"],
+    steps: [
+      ["同樣大小的魚片開始熟成", "左右從同樣大小的魚片開始。接觸空氣與密封在袋內，會改變水分能往哪裡移動。藍點代表水分。", "乾式：接觸空氣　／　濕式：袋內熟成"],
+      ["水離開魚肉，兩組去處不同", "乾式的魚片表面接觸空氣。周圍空氣有吸收更多水氣的空間時，表面水分就會蒸發，氣流也能帶走水氣。濕式的密封袋阻隔魚片與外界空氣的水分交換，但魚肉本身的保水能力變化時，仍可能流出汁液留在袋裡。", "魚肉 → 周圍空氣或袋內汁液"],
+      ["失水會改變每克樣品的讀值", "假設整份樣品的可測物維持 100 單位，水分流失讓樣品由 10 g 變成 8 g，每克的量就會從 10 變成 12.5 單位。", "100 ÷ 10 = 10　／　100 ÷ 8 = 12.5"]
+    ],
+    why: "藍點數量與魚片縮小幅度是動畫示意。右側的袋內液體畫在魚片外。",
+    evidence: "石斑魚研究第 8 天的重量損失為乾式組 44.34%、濕式組 1.16%。這是該研究的結果，動畫進度沒有對應天數。", source: ["Yu 等（2026），石斑魚乾濕式熟成", "10.1155/anu/3310290"]
+  }
+};
+const $ = id => document.getElementById(id);
+const screen = $("screen");
+const ctx = screen.getContext("2d");
+const tabs = [...document.querySelectorAll("[data-scene]")];
+const stepButtons = [...document.querySelectorAll(".step")];
+const W = 648, H = 382;
+const white = "#effaf8", pale = "#b8d7dc", aqua = "#67dfce", peach = "#ffae94", blue = "#74cfff", gold = "#ffd07c";
+const font = 'system-ui,"Microsoft JhengHei",sans-serif';
+const duration = 11000;
+let scene = "aging", progress = 0, running = false, last = null, activeStep = -1;
+const smooth = (t, start, end) => {
+  const x = Math.min(1, Math.max(0, (t - start) / (end - start)));
+  return x * x * (3 - 2 * x);
+};
+function text(value, x, y, size = 20, color = white, centered = true, weight = 650) {
+  ctx.font = `${weight} ${size}px ${font}`; ctx.fillStyle = color;
+  ctx.textAlign = centered ? "center" : "left"; ctx.textBaseline = "middle";
+  ctx.fillText(value, x, y);
+}
+function line(x1, y1, x2, y2, color, width = 3, dash = []) {
+  ctx.beginPath(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round";
+  ctx.setLineDash(dash); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.setLineDash([]);
+}
+function box(x, y, w, h, r, fill, stroke) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+  if (fill) {ctx.fillStyle = fill; ctx.fill();}
+  if (stroke) {ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke();}
+}
+function atom(symbol, x, y, color, r = 23) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+  text(symbol,x,y,Math.min(23,r*1.08),"#102b39");
+}
+function pointer(x,y, tx,ty, color) {
+  line(x,y,tx,ty,color,1.4);
+  ctx.beginPath();ctx.arc(tx,ty,3,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+}
+function protein(t) {
+  const broken = smooth(t,.45,.62);
+  const gap = 38 * broken;
+  const y = 195, C = 272 - gap, N = 376 + gap;
+  const marker = smooth(t,.18,.40);
+  box(28,24,592,334,24,"#133543","#315664");
+  text("蛋白質局部放大",52,53,20,pale,false);
+  const left = [C - 142, C - 74, C], right = [N, N + 74, N + 142];
+  for (const chain of [left,right]) for (let i = 0; i < 2; i++) line(chain[i],y,chain[i+1],y,aqua,4);
+  if (broken < .95) {
+    ctx.globalAlpha = 1-broken; line(C,y,N,y,gold,6); ctx.globalAlpha=1;
+  }
+  if (broken > .05 && broken < .95) line(C+25,y,N-25,y,gold,2,[4,6]);
+  line(C-5,y-20,C-5,129,pale,2); line(C+5,y-20,C+5,129,pale,2);
+  atom("O",C,122,peach,18);
+  for (const x of [...left.slice(0,2),...right.slice(1)]) atom("●",x,y,aqua,19);
+  atom("C",C,y,peach); atom("N",N,y,blue);
+  if (broken < .15) {
+    text("胜肽鍵 C–N",324,238,18,gold);
+    pointer(324,224,324,200,gold);
+  } else {
+    line(C+16,y+19,C+40,y+54,peach,3); atom("OH",C+43,y+59,peach,20);
+    line(N-15,y+20,N-42,y+52,blue,3); atom("H",N-45,y+58,blue,17);
+  }
+  if (broken < .15) {
+    const waterY = 318 - 36 * marker;
+    atom("H₂O",324,waterY,blue,25);
+    text("水分子",392,waterY,16,pale);
+  }
+  if (t < .62) {
+    const enzymeX = 434 - 64 * marker;
+    box(enzymeX,77,132,40,20,"#206259");
+    text("蛋白酶",enzymeX+66,97,17,white);
+  } else {
+    text("胜肽片段",C-65,318,20,aqua); text("另一段胜肽",N+65,318,20,aqua);
+  }
+}
+function lipidTail(x, y, color) {
+  const offsets = [0, 13, -9, 13, -9, 13];
+  for (let i=0;i<offsets.length-1;i++) line(x+i*23,y+offsets[i],x+(i+1)*23,y+offsets[i+1],color,5);
+}
+function oil(t) {
+  box(28,24,592,334,24,"#133543","#315664");
+  text("脂質自動氧化",52,53,20,pale,false);
+  const lost = smooth(t,.11,.29);
+  const join = smooth(t,.34,.64);
+  const transfer = smooth(t,.72,.94);
+  const y = 172, x = 253;
+  lipidTail(104,y,aqua); line(219,y+13,x,y,aqua,4);
+  atom("R",x,y,aqua,27);
+  if (lost < .99) {
+    const hx = 314 + 69 * lost, hy = y - 78 * lost;
+    if (lost < .3) line(x,y,hx,hy,gold,3);
+    ctx.globalAlpha = Math.max(.02, 1-lost);
+    atom("H",hx,hy,gold,18);
+    ctx.globalAlpha=1;
+  }
+  if (lost > .45 && join < .85) text("•",279,146,25,gold);
+  if (t >= .31) {
+    const ox = 512 - 197 * join;
+    line(ox, y, ox+47, y, peach,4);
+    atom("O",ox,y,peach,20); atom("O",ox+47,y,peach,20);
+    if (join > .78) {
+      line(x+25,y,ox-19,y,aqua,4);
+      if (transfer < .9) text("•",ox+70,148,24,gold);
+    }
+  }
+  if (t >= .69) {
+    const otherX = 404, otherY = 282;
+    lipidTail(457,otherY,blue); line(otherX+25,otherY,457,otherY,blue,4);
+    atom("R′",otherX,otherY,blue,25);
+    const hx = 351 + 62 * transfer, hy = 280 - 108 * transfer;
+    if (transfer < .18) line(otherX-24,otherY,hx,hy,gold,3);
+    if (transfer > .87) line(379,y,hx,y,gold,3);
+    atom("H",hx,hy,gold,17);
+    if (transfer > .65) text("•",377,258,23,gold);
+    text("另一個脂質",485,326,17,pale);
+  } else {
+    text(t < .31 ? "脂質失去 H" : "脂質自由基 + 氧氣",324,301,22,pale);
+  }
+}
+function fish(x,y,w,h) {
+  ctx.save();ctx.translate(x,y);ctx.scale(w/222,h/112);
+  ctx.beginPath();ctx.moveTo(0,63);ctx.bezierCurveTo(26,9,98,3,178,25);
+  ctx.quadraticCurveTo(222,35,222,56);ctx.quadraticCurveTo(217,79,163,100);
+  ctx.bezierCurveTo(95,121,17,111,0,63);ctx.fillStyle="#f08c82";ctx.fill();
+  ctx.clip();
+  for (let i=0;i<6;i++){
+    ctx.beginPath();ctx.moveTo(5+i*37,90);ctx.quadraticCurveTo(29+i*37,56,4+i*37,14);
+    ctx.strokeStyle="#ffd8c4";ctx.lineWidth=4;ctx.stroke();
+  }
+  ctx.restore();
+}
+function drop(x,y,r,alpha=1) {
+  ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=blue;ctx.fill();ctx.globalAlpha=1;
+}
+function water(t) {
+  const move = smooth(t,.24,.92);
+  const shrink = 1-.26*move;
+  box(25,26,290,327,20,"#173948","#3b5e6b");
+  box(333,26,290,327,20,"#173948","#3b5e6b");
+  text("乾式熟成",170,59,24,white);text("濕式熟成",478,59,24,white);
+  box(361,108,234,183,19,null,blue);
+  line(369,120,587,120,blue,2,[6,5]);
+  fish(169-106*shrink,159+17*move,212*shrink,106*shrink);
+  fish(372,160,212-4*move,106-2*move);
+  for(let i=0;i<9;i++){
+    const phase = smooth(t,.22+i*.038,.62+i*.038);
+    const x = 90+(i%5)*34, y = 192+Math.floor(i/5)*28;
+    drop(x+(i%2 ? 17 : -15)*phase,y-(100+i%3*13)*phase,5,1-.83*phase);
+    const bagDrop = i < 3 ? smooth(t,.28+i*.09,.64+i*.09) : 0;
+    drop(398+i%5*34,y+(275-y)*bagDrop,5);
+  }
+  text("水分蒸發到空氣",170,319,18,aqua);
+  text("部分汁液留在袋內",478,319,18,blue);
+}
+function aging(t) {
+  const lock = smooth(t, .04, .32);
+  const loosen = smooth(t, .35, .67);
+  box(25,25,598,332,22,"#133543","#315664");
+  if(t < .69) {
+    text("魚肉切面",158,70,24,white);
+    fish(53,112,212-22*lock+12*loosen,110+12*loosen);
+    ctx.beginPath();ctx.arc(189,174,32,0,Math.PI*2);ctx.strokeStyle=gold;ctx.lineWidth=2.5;ctx.stroke();
+    line(215,155,304,108,gold,1.6,[4,5]);
+    line(217,193,304,252,gold,1.6,[4,5]);
+    box(304,96,290,177,14,"#0f2c38","#45707b");
+    text(t<.35 ? "放大看肌肉蛋白緊扣" : "放大看支撐結構分解",449,122,20,pale);
+    const gap=50-21*lock+37*loosen;
+    const connector=t<.35 ? gold : blue;
+    const top=190-gap,bottom=190+gap;
+    for(let i=0;i<6;i++){
+      const x=343+i*42;
+      if (loosen > i*.13+.18) {
+        line(x,top,x-8,178,connector,4);
+        line(x+8,205,x,bottom,connector,4);
+      } else {
+        line(x,top,x+(1-lock)*11,bottom,connector,4);
+      }
+    }
+    line(327,top,572,top,aqua,8);
+    line(327,bottom,572,bottom,peach,8);
+    text(t<.35 ? "蛋白質之間逐漸緊扣" : "部分支撐結構逐漸分解",448,306,21,white);
+    if(t<.35){
+      for(let i=0;i<5;i++){
+        ctx.globalAlpha=1-smooth(lock,i*.15,i*.15+.18)*.85;
+        box(56+i*36,262,27,15,6,blue);
+      }
+      ctx.globalAlpha=1;
+      text("ATP 逐漸減少",136,309,19,pale);
+    } else {
+      text("魚肉逐漸軟化",158,309,21,aqua);
+    }
+    return;
+  }
+  const appear=smooth(t,.69,.91);
+  text("熟成期間的兩條呈味成分變化路徑",324,62,23,white);
+  const rows=[
+    ["ATP 逐步分解","暫時形成 IMP",gold,139],
+    ["魚肉蛋白質分解","胜肽、游離胺基酸",aqua,228]
+  ];
+  for (const [from,to,tint,y] of rows){
+    box(61,y-27,198,54,12,"#224a5a");
+    text(from,160,y,20,white);
+    line(276,y,365,y,pale,2);
+    line(358,y-6,365,y,pale,2);
+    line(358,y+6,365,y,pale,2);
+    atom("",277+87*appear,y,tint,6);
+    ctx.globalAlpha=.35+.65*appear;
+    box(383,y-27,201,54,12,tint);
+    text(to,483,y,20,"#102b39");
+    ctx.globalAlpha=1;
+  }
+  text("IMP 與麩胺酸都能貢獻鮮味",324,310,21,pale);
+}
+const drawing = {aging, protein, oil, water};
+function draw() {
+  ctx.setTransform(screen.width/W,0,0,screen.height/H,0,0);
+  ctx.fillStyle="#102b39";ctx.fillRect(0,0,W,H);
+  drawing[scene](progress);
+}
+function update(force=false) {
+  const model=scenes[scene];
+  const index=progress>=model.points[2] ? 2 : progress>=model.points[1] ? 1 : 0;
+  $("timeline").value=Math.round(progress*1000);
+  $("percent").value=Math.round(progress*100)+"%";
+  $("play").textContent=running ? "暫停" : progress>=1 ? "重播" : "播放";
+  if (index!==activeStep || force) {
+    activeStep=index;
+    $("stepStatus").textContent=`步驟 ${index+1}／3`;
+    [$("stepTitle").textContent,$("detail").textContent,$("equation").textContent]=model.steps[index];
+    screen.setAttribute("aria-label",model.steps[index][0]+"。"+model.steps[index][1]);
+    stepButtons.forEach((button,i)=>{
+      button.textContent=model.labels[i];
+      if(i===index) button.setAttribute("aria-current","step");
+      else button.removeAttribute("aria-current");
+    });
+  }
+  draw();
+}
+function choose(name) {
+  scene=name; progress=0; running=false; last=null;
+  for(const tab of tabs) {
+    const selected=tab.dataset.scene===name;
+    tab.setAttribute("aria-selected",String(selected));tab.tabIndex=selected?0:-1;
+    if(selected) $("panel").setAttribute("aria-labelledby",tab.id);
+  }
+  const model=scenes[scene];
+  $("takeaway").textContent=model.why;
+  $("evidence").textContent=model.evidence;
+  const link=document.createElement("a");
+  link.textContent=model.source[0];link.href="https://doi.org/"+model.source[1];
+  $("source").replaceChildren(link);
+  if (model.background) {
+    const background = document.createElement("a");
+    background.textContent=model.background[0];
+    background.href=model.background[1];
+    $("source").append("　", background);
+  }
+  $("zoom").hidden=name!=="aging";
+  update(true);
+}
+function seek(value) {progress=value;running=false;last=null;update();}
+let pendingFrame=0;
+$("play").addEventListener("click",()=>{
+  if(running) {
+    running=false;last=null;
+  } else {
+    if(progress>=1) progress=0;
+    running=true;last=null;
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame=requestAnimationFrame(function animate(now){
+      if(!running) return;
+      if(last!==null) progress=Math.min(1,progress+((now-last)/duration)*Number($("speed").value));
+      last=now;
+      if(progress>=1) running=false;
+      update();
+      if(running) pendingFrame=requestAnimationFrame(animate);
+    });
+  }
+  update();
+});
+$("reset").addEventListener("click",()=>seek(0));
+$("timeline").addEventListener("input",e=>seek(Number(e.target.value)/1000));
+stepButtons.forEach((button,i)=>button.addEventListener("click",()=>seek(i===0?0:(scenes[scene].points[i]+(scenes[scene].points[i+1]??1))/2)));
+tabs.forEach((tab,i)=>{
+  tab.addEventListener("click",()=>choose(tab.dataset.scene));
+  tab.addEventListener("keydown",e=>{
+    const keys={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1};
+    if(!(e.key in keys)) return;
+    e.preventDefault();const next=tabs[keys[e.key]];choose(next.dataset.scene);next.focus();
+  });
+});
+$("zoom").addEventListener("click",()=>{
+  choose("protein");
+  document.getElementById("tab-protein").focus();
+});
+choose("aging");
+</script>
+</body>
+</html>
